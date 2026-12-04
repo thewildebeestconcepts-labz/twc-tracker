@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <!--
   TWC Outreach Tracker — Split-architecture PWA shell (GitHub Pages)
@@ -103,30 +104,25 @@
         <span class="auth-link-muted">Forgot password?</span>
       </div>
       <div id="loginError" class="err hidden"></div>
-      <!-- Configuration warning — shown when the GAS API URL isn't set.
-           Auto-hides once any successful API call completes (callAPI clears
-           the flag). The deployer can also dismiss it manually. -->
+      <!-- Connection / configuration banner — only shows when the GAS API URL
+           is not configured OR a connection attempt fails. NEVER displays the
+           actual URL value. Auto-hides on the next successful API response.
+           The deployer can also dismiss it manually. -->
       <div id="apiConfigWarn" class="config-warn" style="display:none;">
         <div style="display:flex;align-items:flex-start;gap:8px;">
-          <span style="flex:1;">
+          <span class="apiConfigMsg" style="flex:1;">
             <strong>Configuration required:</strong> The GAS API URL is not set.
             Open <code>index.html</code> and replace the
             <code>&lt;meta name="gas-api-url"&gt;</code> value with your deployed
             Apps Script <code>/exec</code> URL. Also ensure
             <code>initializeSheets_()</code> and <code>seedSuperAdmin_()</code>
             have been run in the GAS project.
-            <div style="margin-top:6px;font-size:11px;opacity:0.85;">
-              Alternative: add <code>&lt;script&gt;window.GAS_API_URL='YOUR_EXEC_URL'&lt;/script&gt;</code>
-              before <code>app.js</code>. The banner auto-hides after the first successful API response.
-            </div>
           </span>
           <button type="button" id="apiConfigDismiss"
             style="background:none;border:none;color:inherit;cursor:pointer;font-size:18px;line-height:1;padding:2px 4px;opacity:0.7;"
-            title="Dismiss (the banner also auto-hides once the API responds)">&times;</button>
+            title="Dismiss (the banner auto-hides once the API responds)">&times;</button>
         </div>
       </div>
-      <!-- Detected URL confirmation — shown when the URL IS configured -->
-      <div id="apiConfigDetected" class="config-ok" style="display:none;font-size:11px;"></div>
       <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginBtn">Sign in securely</button>
       <div class="auth-footnote">
         <span class="shield-ico"><i data-lucide="shield-check"></i></span>
@@ -827,7 +823,25 @@
   <button class="btn btn-ghost btn-sm" id="pwaDismiss">Later</button>
 </div>
 
-<script src="./app.js" defer></script>
+<!-- Load the frontend app.js. Preferred source: the GAS project itself
+     (served via ?action=javascript from the AppJs.html file in the GAS
+     project), so the deployer edits the JS inside the GAS editor — no
+     need to push app.js to GitHub Pages. Falls back to ./app.js (local)
+     when the GAS URL isn't configured yet (e.g. first deploy / local test). -->
+<script>
+  (function () {
+    var m = document.querySelector('meta[name="gas-api-url"]');
+    var url = m ? (m.getAttribute('content') || '').trim() : '';
+    var s = document.createElement('script');
+    s.async = false; /* preserve execution order with the lucide init below */
+    if (url && url.indexOf('REPLACE_WITH') !== 0) {
+      s.src = url + '?action=javascript';
+    } else {
+      s.src = './app.js';
+    }
+    document.head.appendChild(s);
+  })();
+</script>
 <!-- Convert all static <i data-lucide="..."> elements to SVG icons.
      Dynamic re-renders in app.js call lucide.createIcons() themselves. -->
 <script>if (window.lucide) { lucide.createIcons(); }</script>
