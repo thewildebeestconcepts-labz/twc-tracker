@@ -363,18 +363,23 @@ function callAPI(action, params, opts) {
       // error page) — these happen when the GAS API URL is not set, wrong,
       // or the script isn't deployed as a web app.
       if (!text || text.trim().charAt(0) !== '{') {
+        // CONNECTION error (not an auth/business error) — surface the banner
+        // so the deployer knows the backend isn't reachable. Never expose the
+        // actual URL in the message.
+        showConnectionBanner();
         if (!GAS_API_URL) {
-          throw new Error('GAS API URL not configured. Open index.html and set <meta name="gas-api-url" content="YOUR_GAS_EXEC_URL"> to your deployed Apps Script /exec URL.');
+          throw new Error('Cannot connect to the TWC backend. The GAS API URL is not configured — open index.html and set the <meta name="gas-api-url"> value to your deployed Apps Script /exec URL.');
         }
         if (res.ok && text && text.indexOf('<!DOCTYPE') === 0) {
-          throw new Error('The GAS API URL points to an HTML page, not the API. Ensure you deployed the Apps Script as a Web App (Execute as: Me, Access: Anyone) and used the /exec URL, not /dev.');
+          throw new Error('Cannot connect to the TWC backend. The configured URL points to an HTML page, not the API. Ensure the Apps Script is deployed as a Web App (Execute as: Me, Access: Anyone) using the /exec URL.');
         }
-        throw new Error('Server returned a non-JSON response. Check the GAS API URL and that the web app is deployed correctly.');
+        throw new Error('Cannot connect to the TWC backend. The server returned a non-JSON response — check that the web app is deployed correctly.');
       }
       try {
         return JSON.parse(text);
       } catch (parseErr) {
-        throw new Error('Server returned invalid JSON. Check the GAS API URL.');
+        showConnectionBanner();
+        throw new Error('Cannot connect to the TWC backend. The server returned invalid JSON.');
       }
     });
   }).then(function (data) {
@@ -393,7 +398,33 @@ function callAPI(action, params, opts) {
     var warn = typeof $('apiConfigWarn' ) !== 'undefined' ? $('apiConfigWarn') : null;
     if (warn) warn.style.display = 'none';
     return data;
+  }).catch(function (err) {
+    // Network-level failure (fetch rejected entirely — DNS, CORS, offline,
+    // permission blocked). TypeError indicates a network error, not an
+    // app-level error. Show the connection banner (no URL exposed).
+    if (err && (err.name === 'TypeError' || err.name === 'NetworkError')) {
+      showConnectionBanner();
+    }
+    throw err;
   });
+}
+
+/* Show the "cannot connect" banner with a URL-free message. Used by callAPI
+ * when a connection-level error occurs. The banner is hidden again on the
+ * next successful API response. */
+function showConnectionBanner() {
+  var warn = $('apiConfigWarn');
+  if (!warn) return;
+  var msg = warn.querySelector('.apiConfigMsg');
+  if (msg) {
+    msg.innerHTML = '<strong>Cannot connect to the TWC backend.</strong> ' +
+      'The GAS API is not reachable. Check that the Apps Script is deployed ' +
+      'as a Web App (Execute as: Me, Access: Anyone), the ' +
+      '<code>&lt;meta name="gas-api-url"&gt;</code> value in index.html points ' +
+      'to the <code>/exec</code> URL, and <code>initializeSheets_()</code> + ' +
+      '<code>seedSuperAdmin_()</code> have been run.';
+  }
+  warn.style.display = 'block';
 }
 
 /* Wrappers mirroring src/lib/api.ts */
@@ -1145,19 +1176,13 @@ function showLogin() {
   show('authView');
   show('loginCard');
   hide('changePwCard');
-  // Warn the deployer if the GAS API URL hasn't been configured.
-  // The banner auto-hides once any successful API call completes (see
-  // callAPI), so it only persists if the URL is genuinely missing or wrong.
+  // The config banner only shows when the GAS API URL is genuinely not
+  // configured (missing or still the placeholder). It never displays the
+  // actual URL value. Connection failures show a separate, URL-free message
+  // via callAPI's error handler.
   var warn = $('apiConfigWarn');
   if (warn) {
-    var notConfigured = window.TWC_API_NOT_CONFIGURED || !GAS_API_URL;
-    warn.style.display = notConfigured ? 'block' : 'none';
-    // If a URL was detected, show it so the deployer can verify it's correct.
-    var det = $('apiConfigDetected');
-    if (det) {
-      det.style.display = (!notConfigured && GAS_API_URL) ? 'block' : 'none';
-      if (!notConfigured && GAS_API_URL) det.textContent = 'Connected to: ' + GAS_API_URL;
-    }
+    warn.style.display = (window.TWC_API_NOT_CONFIGURED || !GAS_API_URL) ? 'block' : 'none';
   }
 }
 function showChangePw() {
@@ -4438,7 +4463,11 @@ function renderDentalScanIdle() {
     });
   }
   refreshRegionBtns();
-  wrap.querySelector('.start-cam-btn').onclick = startDentalCamera;
+  // CRITICAL: wrap in a function call — if we assign startDentalCamera
+  // directly as the onclick handler, the first argument it receives is the
+  // Event object (not a facing string), so facingMode becomes invalid and
+  // the back camera never activates.
+  wrap.querySelector('.start-cam-btn').onclick = function () { startDentalCamera(); };
   wrap.querySelector('.sample-btn').onclick = useDentalSampleImage;
   refreshIcons();
 }
@@ -4453,20 +4482,32 @@ function startDentalCamera(facingOverride) {
   }
 
   var stream;
-  tryGet({ video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+  // 1. Force the requested camera (exact) at a modest resolution that works
+  //    on most mobile devices. 1280x720 can fail on some phones.
+  tryGet({ video: { facingMode: { exact: facing }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
     .then(function (s) {
       stream = s;
       if (!stream) {
-        var other = facing === 'environment' ? 'user' : 'environment';
-        return tryGet({ video: { facingMode: other, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
-          .then(function (s2) { if (s2) { dentalScanState.cameraFacing = other; stream = s2; } return s2; });
+        // 2. Preferred (not exact) facing — lets the browser pick a match.
+        return tryGet({ video: { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+          .then(function (s2) { if (s2) { stream = s2; } return s2; });
       }
       return stream;
     })
-    .then(function (s) {
+    .then(function () {
       if (!stream) {
-        return tryGet({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
-          .then(function (s3) { stream = s3; return s3; });
+        // 3. Opposite facing camera.
+        var other = facing === 'environment' ? 'user' : 'environment';
+        return tryGet({ video: { facingMode: other, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+          .then(function (s3) { if (s3) { dentalScanState.cameraFacing = other; stream = s3; } return s3; });
+      }
+      return stream;
+    })
+    .then(function () {
+      if (!stream) {
+        // 4. Any camera, no facing constraint.
+        return tryGet({ video: { width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+          .then(function (s4) { stream = s4; return s4; });
       }
       return stream;
     })
