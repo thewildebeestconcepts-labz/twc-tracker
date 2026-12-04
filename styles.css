@@ -2782,3 +2782,74 @@ svg[data-lucide] { display: inline-block; }
 }
 .dash-consultation-open { flex-shrink: 0; }
 
+
+/* ===================================================================
+ * PRINT — Patient Report Card sized for A6 paper (105mm × 148mm).
+ * The entire report fits on a single A6 page: compact fonts, tight
+ * spacing, no toolbar/backdrop. Activated by window.print() from the
+ * report card's Print button. Forces light colours regardless of dark
+ * mode (printed reports must be readable on white paper).
+ * =================================================================== */
+@media print {
+  @page {
+    size: A6;
+    margin: 5mm;
+  }
+  html, body {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #111 !important;
+  }
+  /* Hide everything, reveal only the report card body */
+  body * { visibility: hidden; }
+  .twc-report-card, .twc-report-card * { visibility: visible; }
+  .report-card-overlay {
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+  .twc-report-card.report-card-shell {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    overflow: visible;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 7pt;
+    line-height: 1.25;
+  }
+  /* Hide the on-screen toolbar (Print/Share/Close buttons) */
+  .report-card-toolbar { display: none !important; }
+  .report-card-body {
+    padding: 2mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  /* Compact typography for A6 */
+  .twc-report-card h1, .twc-report-card h2, .twc-report-card .report-card-title { font-size: 8pt !important; }
+  .twc-report-card .done-title, .twc-report-card .section-title { font-size: 7.5pt !important; }
+  .twc-report-card .info-row-label, .twc-report-card .metric-label { font-size: 5.5pt !important; }
+  .twc-report-card .info-row-value, .twc-report-card .metric-value { font-size: 7pt !important; }
+  .twc-report-card .report-section { padding: 1.5mm !important; margin-bottom: 1.5mm !important; border-radius: 1mm !important; }
+  .twc-report-card .report-info-grid { gap: 1mm !important; }
+  .twc-report-card .report-metric-grid { gap: 1mm !important; }
+  .twc-report-card img, .twc-report-card svg { max-height: 9mm !important; width: auto !important; }
+  .twc-report-card .report-letterhead { padding-bottom: 1mm !important; margin-bottom: 1.5mm !important; }
+  .twc-report-card .report-footer { padding-top: 1mm !important; font-size: 5pt !important; }
+  /* Force light colours for print regardless of dark mode */
+  .dark .twc-report-card, .dark .twc-report-card.report-card-shell, .twc-report-card {
+    background: #fff !important;
+    color: #111 !important;
+    border-color: #ccc !important;
+  }
+  .twc-report-card .text-muted, .twc-report-card [class*="muted"] { color: #555 !important; }
+  .twc-report-card .badge { font-size: 5pt !important; padding: 0.5mm 1mm !important; }
+}
