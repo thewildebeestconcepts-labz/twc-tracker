@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <!--
   TWC Outreach Tracker — Split-architecture PWA shell (GitHub Pages)
@@ -827,19 +826,44 @@
      (served via ?action=javascript from the AppJs.html file in the GAS
      project), so the deployer edits the JS inside the GAS editor — no
      need to push app.js to GitHub Pages. Falls back to ./app.js (local)
-     when the GAS URL isn't configured yet (e.g. first deploy / local test). -->
+     when the GAS URL isn't configured OR if the GAS-served script fails
+     to load (e.g. the AppJs HTML file hasn't been created in GAS yet). -->
 <script>
   (function () {
     var m = document.querySelector('meta[name="gas-api-url"]');
     var url = m ? (m.getAttribute('content') || '').trim() : '';
-    var s = document.createElement('script');
-    s.async = false; /* preserve execution order with the lucide init below */
-    if (url && url.indexOf('REPLACE_WITH') !== 0) {
-      s.src = url + '?action=javascript';
-    } else {
+    var head = document.head;
+
+    function loadLocal() {
+      var s = document.createElement('script');
+      s.async = false;
       s.src = './app.js';
+      s.onerror = function () {
+        console.error('Both GAS-hosted and local app.js failed to load.');
+        var e = document.createElement('div');
+        e.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-family:system-ui;background:#fff;color:#333;z-index:9999;';
+        e.innerHTML = '<div><h2>Unable to load the app</h2><p>The frontend JavaScript could not be loaded. If you are the deployer, ensure the <code>AppJs</code> HTML file exists in the GAS project (served via <code>?action=javascript</code>) OR that <code>app.js</code> is present alongside <code>index.html</code> on GitHub Pages.</p></div>';
+        document.body.appendChild(e);
+      };
+      head.appendChild(s);
     }
-    document.head.appendChild(s);
+
+    if (url && url.indexOf('REPLACE_WITH') !== 0) {
+      // Try loading app.js from the GAS project first.
+      var s = document.createElement('script');
+      s.async = false;
+      s.src = url + '?action=javascript';
+      s.onerror = function () {
+        // GAS-served JS failed (AppJs file missing, wrong URL, network
+        // error). Fall back to the local app.js copy on GitHub Pages.
+        console.warn('GAS-hosted app.js failed — falling back to ./app.js');
+        loadLocal();
+      };
+      head.appendChild(s);
+    } else {
+      // GAS URL not configured — load the local copy directly.
+      loadLocal();
+    }
   })();
 </script>
 <!-- Convert all static <i data-lucide="..."> elements to SVG icons.
