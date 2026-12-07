@@ -823,46 +823,63 @@
 </div>
 
 <!-- Load the frontend app.js. Preferred source: the GAS project itself
-     (served via ?action=javascript from the AppJs.html file in the GAS
-     project), so the deployer edits the JS inside the GAS editor — no
-     need to push app.js to GitHub Pages. Falls back to ./app.js (local)
-     when the GAS URL isn't configured OR if the GAS-served script fails
-     to load (e.g. the AppJs HTML file hasn't been created in GAS yet). -->
+     (served via ?action=javascript from the AppJs HTML file in the GAS
+     project), so the deployer edits the JS inside the GAS editor.
+     Uses fetch() + content validation (not <script src>) so that if the
+     GAS route returns an HTML error page or the AppJs file is missing,
+     we detect it and fall back to the local ./app.js on GitHub Pages.
+     If both fail, a clear on-screen error is shown (never a blank page). -->
 <script>
   (function () {
     var m = document.querySelector('meta[name="gas-api-url"]');
     var url = m ? (m.getAttribute('content') || '').trim() : '';
     var head = document.head;
 
-    function loadLocal() {
+    function showError(msg) {
+      var e = document.createElement('div');
+      e.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-family:system-ui;background:#fff;color:#333;z-index:9999;';
+      e.innerHTML = '<div><h2>Unable to load the app</h2><p>' + (msg || 'The frontend JavaScript could not be loaded.') + '</p><p style="margin-top:1rem;font-size:0.85rem;color:#666;">If you are the deployer, ensure either:<br>1. The <code>AppJs</code> HTML file exists in the GAS project and the web app is redeployed, OR<br>2. <code>app.js</code> is present alongside <code>index.html</code> on GitHub Pages.</p></div>';
+      document.body.appendChild(e);
+    }
+
+    function loadLocalJs() {
       var s = document.createElement('script');
       s.async = false;
       s.src = './app.js';
-      s.onerror = function () {
-        console.error('Both GAS-hosted and local app.js failed to load.');
-        var e = document.createElement('div');
-        e.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem;font-family:system-ui;background:#fff;color:#333;z-index:9999;';
-        e.innerHTML = '<div><h2>Unable to load the app</h2><p>The frontend JavaScript could not be loaded. If you are the deployer, ensure the <code>AppJs</code> HTML file exists in the GAS project (served via <code>?action=javascript</code>) OR that <code>app.js</code> is present alongside <code>index.html</code> on GitHub Pages.</p></div>';
-        document.body.appendChild(e);
-      };
+      s.onerror = function () { showError('The local app.js file could not be loaded from GitHub Pages.'); };
       head.appendChild(s);
     }
 
+    function loadGasJs() {
+      fetch(url + '?action=javascript')
+        .then(function (r) { return r.text(); })
+        .then(function (text) {
+          // Validate: must be substantial JS, not an HTML error page.
+          if (text && text.length > 200 &&
+              text.indexOf('<!DOCTYPE') !== 0 &&
+              text.indexOf('<html') !== 0 &&
+              text.indexOf('<body') !== 0) {
+            // Valid JS — inject and execute.
+            var s = document.createElement('script');
+            s.textContent = text;
+            head.appendChild(s);
+          } else {
+            // GAS returned HTML (error page / not deployed / AppJs missing).
+            console.warn('GAS ?action=javascript returned non-JS — falling back to ./app.js');
+            loadLocalJs();
+          }
+        })
+        .catch(function () {
+          // Network error / CORS — fall back to local.
+          console.warn('Fetch of GAS-hosted JS failed — falling back to ./app.js');
+          loadLocalJs();
+        });
+    }
+
     if (url && url.indexOf('REPLACE_WITH') !== 0) {
-      // Try loading app.js from the GAS project first.
-      var s = document.createElement('script');
-      s.async = false;
-      s.src = url + '?action=javascript';
-      s.onerror = function () {
-        // GAS-served JS failed (AppJs file missing, wrong URL, network
-        // error). Fall back to the local app.js copy on GitHub Pages.
-        console.warn('GAS-hosted app.js failed — falling back to ./app.js');
-        loadLocal();
-      };
-      head.appendChild(s);
+      loadGasJs();
     } else {
-      // GAS URL not configured — load the local copy directly.
-      loadLocal();
+      loadLocalJs();
     }
   })();
 </script>
