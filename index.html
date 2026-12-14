@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>TWC Labs - Community Health Outreach PWA</title>
+    <meta name="description" content="NDPA &amp; NDHA compliant offline-first PWA for multi-location community health outreach with encrypted patient records, clinical workflows, digital visual acuity testing, and PwC-style reporting." />
+    <meta property="og:title" content="TWC Labs - Community Health Outreach PWA" />
+    <meta property="og:description" content="NDPA &amp; NDHA compliant offline-first PWA for multi-location community health outreach with encrypted patient records, clinical workflows, digital visual acuity testing, and PwC-style reporting." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#005F73" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TWCOutreach" />
+    <link rel="icon" sizes="any" href="./assets/favicon-CtoAAwRU.ico" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <script type="module" crossorigin src="./assets/index-DtLWayXw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-sh5RzOoh.css">
+  <link rel="manifest" href="./manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="./registerSW.js" defer></script></head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // Suppress Vite HMR websocket connection errors in preview
+      const origError = console.error;
+      console.error = function(...args) {
+        if (typeof args[0] === 'string' && (args[0].includes('WebSocket') || args[0].includes('vite'))) return;
+        origError.apply(console, args);
+      };
+      window.addEventListener('error', (e) => {
+        if (e.message && e.message.includes('WebSocket')) {
+          e.preventDefault();
+        }
+      });
+
+      if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+        const isViteDev = Boolean(document.querySelector('script[src*="/@vite/client"]'));
+        if (isViteDev) {
+          window.addEventListener('load', () => {
+            navigator.serviceWorker.getRegistrations().then((regs) => {
+              regs.forEach((reg) => reg.unregister());
+            }).catch(() => {});
+            if (window.caches) {
+              caches.keys().then((keys) => keys.forEach((k) => caches.delete(k))).catch(() => {});
+            }
+          });
+        }
+      }
+    </script>
+  </body>
+</html>
